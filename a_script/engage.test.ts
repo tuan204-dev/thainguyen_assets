@@ -62,6 +62,18 @@ interface Options {
     strayArticleId?: string;
     /** Mô phỏng: rời trang, rồi Back ⇒ trình duyệt khôi phục từ bfcache. */
     bfcacheRestore?: boolean;
+    /** Có IntersectionObserver (trình duyệt hiện đại). Thiếu ⇒ không đo khối. */
+    io?: boolean;
+    /** Các phần tử `data-portlet` trên trang, theo thứ tự tài liệu; toạ độ so với màn hình. */
+    portlets?: Array<{ code: string; top: number; height: number }>;
+    /** Chỉ số portlet mà IO báo đang giao màn hình. */
+    intersecting?: number[];
+    /** Số nhịp 1 Hz chạy trước khi rời trang. */
+    ticks?: number;
+    /** Có MutationObserver. */
+    mo?: boolean;
+    /** Các cú nhấp, chạy trước khi hết 3 giây đầu. */
+    clicks?: Array<{ x: number; y: number; on?: number; interactive?: boolean; mutate?: boolean }>;
 }
 
 function runFull(opts: Options = {}): Run {
@@ -88,6 +100,12 @@ function runFull(opts: Options = {}): Run {
         seedUserId = '',
         strayArticleId = '',
         bfcacheRestore = false,
+        io = false,
+        portlets = [],
+        intersecting = [],
+        ticks = 0,
+        mo = false,
+        clicks = [],
     } = opts;
 
     const beacons: Beacon[] = [];
@@ -136,6 +154,37 @@ function runFull(opts: Options = {}): Run {
         ...(rrwebSrc ? { 'data-rrweb': rrwebSrc } : {}),
     });
 
+    const portletEls = portlets.map((p) => ({
+        getAttribute: (k: string) => (k === 'data-portlet' ? p.code : null),
+        getBoundingClientRect: () => ({ top: p.top, bottom: p.top + p.height, height: p.height }),
+    }));
+    let ioCallback: ((list: Array<{ target: unknown; isIntersecting: boolean }>) => void) | null = null;
+    let intervalFn: (() => void) | null = null;
+    /** Cú nhấp đang xét có làm đổi DOM không — MutationObserver giả đọc cờ này lúc observe(). */
+    let clickMutates = false;
+    const win: Record<string, unknown> = { innerWidth: 1440, innerHeight: 900, pageYOffset: 0 };
+    if (io) {
+        win.IntersectionObserver = class {
+            constructor(cb: typeof ioCallback) {
+                ioCallback = cb;
+            }
+            observe() {}
+        };
+    }
+    if (mo) {
+        win.MutationObserver = class {
+            cb: () => void;
+            constructor(cb: () => void) {
+                this.cb = cb;
+            }
+            observe() {
+                if (clickMutates) this.cb();
+            }
+            disconnect() {}
+        };
+        win.getSelection = () => '';
+    }
+
     const doc = {
         currentScript: scriptEl,
         readyState,
@@ -148,7 +197,7 @@ function runFull(opts: Options = {}): Run {
             if (id === 'article_id' && strayArticleId) return el({}, strayArticleId);
             return children[id] ?? null;
         },
-        querySelectorAll: () => [],
+        querySelectorAll: (sel: string) => (sel === '[data-portlet]' ? portletEls : []),
         createElement: () => ({ async: false, src: '', onload: null }) as Record<string, unknown>,
         head: {
             appendChild: (node: { src?: string }) => {
@@ -193,7 +242,10 @@ function runFull(opts: Options = {}): Run {
         addEventListener: (type: string, fn: (ev: unknown) => void) => {
             listeners.set(type, [...(listeners.get(type) ?? []), fn]);
         },
-        setInterval: () => 0,
+        setInterval: (fn: () => void) => {
+            intervalFn = fn;
+            return 1;
+        },
         clearInterval: () => undefined,
         setTimeout: (fn: () => void) => {
             timeouts.push(fn);
@@ -205,7 +257,7 @@ function runFull(opts: Options = {}): Run {
             events.push({ url, payload: JSON.parse(text), headers: init?.headers ?? {} });
             return { catch: () => undefined };
         },
-        window: { innerWidth: 1440, innerHeight: 900, pageYOffset: 0 },
+        window: win,
         innerWidth: 1440,
         innerHeight: 900,
         pageYOffset: 0,
@@ -228,7 +280,22 @@ function runFull(opts: Options = {}): Run {
         for (const cb of docListeners.get('DOMContentLoaded') ?? []) cb({});
     }
 
-    // 3 giây trôi qua ⇒ bộ đếm chuyên mục bắn.
+    if (ioCallback) {
+        (ioCallback as (l: Array<{ target: unknown; isIntersecting: boolean }>) => void)(
+            intersecting.map((i) => ({ target: portletEls[i], isIntersecting: true }))
+        );
+    }
+    for (let i = 0; i < ticks; i++) intervalFn?.();
+    for (const c of clicks) {
+        clickMutates = Boolean(c.mutate);
+        const portlet = c.on === undefined ? null : portletEls[c.on];
+        const target = {
+            closest: (sel: string) => (sel === '[data-portlet]' ? portlet : c.interactive ? {} : null),
+        };
+        for (const cb of listeners.get('click') ?? []) cb({ target, clientX: c.x, clientY: c.y });
+    }
+
+    // 3 giây trôi qua ⇒ bộ đếm chuyên mục bắn (và hết cửa sổ 1 giây của nhấp không phản hồi).
     for (const t of timeouts.splice(0)) t();
 
     // Rời trang ⇒ script phải gửi beacon đo hành vi.
@@ -563,11 +630,14 @@ describe('⭐ bfcache: Back phải đo lại được', () => {
     });
 
     it('hàng thứ hai KHÔNG cộng dồn quãng đọc đã gửi lần đầu', () => {
-        const r = runFull({ bfcacheRestore: true });
-        expect(r.beacons[1].payload.max_depth).toBe(0);
+        const r = runFull({ bfcacheRestore: true, io: true, portlets: [{ code: 'a', top: 0, height: 400 }],
+            intersecting: [0], ticks: 3, mo: true, clicks: [{ x: 5, y: 5, on: 0 }] });
+        expect(r.beacons[0].payload.blocks).toEqual({ a: [3, 1] });
+        // Màn hình đầu (900 / 4200 px) — không phải độ sâu lần trước, cũng không phải 0.
+        expect(r.beacons[1].payload.max_depth).toBe(21);
         expect(r.beacons[1].payload.rage).toBe(0);
         expect(r.beacons[1].payload.dead).toBe(0);
-        expect(r.beacons[1].payload.clicks).toEqual({});
+        expect(r.beacons[1].payload.blocks).toEqual({});
         expect(r.beacons[1].payload.attention).toEqual([0,0,0,0,0,0,0,0,0,0]);
     });
 
@@ -579,5 +649,82 @@ describe('⭐ bfcache: Back phải đo lại được', () => {
     it('pageshow của lần tải ĐẦU (persisted=false) không mở khoá ⇒ không nhân đôi', () => {
         const r = runFull();   // không bfcache
         expect(r.beacons).toHaveLength(1);
+    });
+});
+
+describe('⭐ độ sâu cuộn tính cả màn hình đầu', () => {
+    it('không cuộn vẫn ghi phần màn hình đầu đã thấy (900 / 4200 px ⇒ 21%)', () => {
+        const [b] = run();
+        expect(b.payload.max_depth).toBe(21);
+    });
+
+    it('payload không còn lưới ô `clicks`', () => {
+        const [b] = run();
+        expect(Object.keys(b.payload)).not.toContain('clicks');
+    });
+});
+
+describe('⭐ đo theo khối (data-portlet)', () => {
+    const portlets = [
+        { code: 'header', top: 0, height: 120 },
+        { code: 'ads', top: 120, height: 250 },
+        { code: 'body', top: 370, height: 3000 },
+        { code: 'ads', top: 3370, height: 250 },
+    ];
+
+    it('khoá lặp lại được đánh số #n theo thứ tự tài liệu; giây thấy + cú nhấp', () => {
+        const [b] = run({ io: true, portlets, intersecting: [0, 1, 2], ticks: 4, mo: true,
+            clicks: [{ x: 10, y: 10, on: 1 }, { x: 600, y: 400, on: 3 }] });
+        expect(b.payload.blocks).toEqual({ header: [4, 0], ads: [4, 1], body: [4, 0], 'ads#2': [0, 1] });
+    });
+
+    it('khối lộ dưới một nửa không tính là thấy; khối cao phủ nửa màn hình thì tính', () => {
+        const [b] = run({ io: true, ticks: 2, intersecting: [0, 1], portlets: [
+            { code: 'peek', top: 800, height: 400 },     // lộ 100/400 px
+            { code: 'tall', top: -200, height: 5000 },   // phủ trọn 900 px màn hình
+        ] });
+        expect(b.payload.blocks).toEqual({ tall: [2, 0] });
+    });
+
+    it('có IO mà không có khối nào ⇒ vẫn gửi `blocks: {}` (lượt này vào mẫu số)', () => {
+        const [b] = run({ io: true });
+        expect(b.payload.blocks).toEqual({});
+    });
+
+    it('không có IntersectionObserver ⇒ bỏ hẳn trường blocks', () => {
+        const [b] = run({ portlets });
+        expect(Object.keys(b.payload)).not.toContain('blocks');
+    });
+});
+
+describe('⭐ nhấp không phản hồi chỉ khi trang không đổi gì trong 1 giây', () => {
+    it('nhấp vào chữ, trang đứng im ⇒ 1', () => {
+        expect(run({ mo: true, clicks: [{ x: 1, y: 1 }] })[0].payload.dead).toBe(1);
+    });
+
+    it('nhấp vào chữ nhưng trang đổi DOM (mở ảnh, bung menu) ⇒ 0', () => {
+        expect(run({ mo: true, clicks: [{ x: 1, y: 1, mutate: true }] })[0].payload.dead).toBe(0);
+    });
+
+    it('nhấp trúng link/nút ⇒ 0', () => {
+        expect(run({ mo: true, clicks: [{ x: 1, y: 1, interactive: true }] })[0].payload.dead).toBe(0);
+    });
+
+    it('không có MutationObserver ⇒ đếm như bản cũ', () => {
+        expect(run({ clicks: [{ x: 1, y: 1 }] })[0].payload.dead).toBe(1);
+    });
+});
+
+describe('⭐ nhấp liên tục theo khoảng cách px', () => {
+    it('3 cú trong 1 giây, cách nhau dưới 30 px ⇒ 1', () => {
+        const c = [{ x: 100, y: 100, interactive: true }, { x: 110, y: 105, interactive: true },
+            { x: 120, y: 110, interactive: true }];
+        expect(run({ clicks: c })[0].payload.rage).toBe(1);
+    });
+
+    it('3 cú cách xa nhau ⇒ 0', () => {
+        const c = [{ x: 100, y: 100, interactive: true }, { x: 300, y: 100, interactive: true },
+            { x: 500, y: 100, interactive: true }];
+        expect(run({ clicks: c })[0].payload.rage).toBe(0);
     });
 });

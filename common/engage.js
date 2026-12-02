@@ -213,12 +213,18 @@
     if (sample < 1 && Math.random() >= sample) return;
 
     // ── Trạng thái tích luỹ ─────────────────────────────────────────────────────────────
-    var COLS = 20, ROWS = 50, DECILES = 10;
+    var DECILES = 10;
     var attention = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    var clicks = {};
-    var maxDepth = 0, engaged = 0, rage = 0, dead = 0, sent = false;
+    var engaged = 0, rage = 0, dead = 0, sent = false;
     var lastInput = Date.now();
-    var lastCell = -1, lastCellAt = 0, sameCell = 0;
+    var lastX = 0, lastY = 0, lastAt = 0, burst = 0;
+    /**
+     * Đáy màn hình xa nhất từng thấy, tính bằng PX; chỉ quy ra % lúc gửi, theo chiều cao CUỐI.
+     * Bản cũ giữ % tính lúc cuộn và khởi đầu bằng 0: ai không cuộn bị ghi 0 dù đã thấy màn đầu
+     * (15,6% lượt bài trên mobile ở TN, 12/2026), còn trang dài ra sau đó (ảnh, quảng cáo nạp
+     * muộn) thì % cũ bị thổi phồng.
+     */
+    var maxBottom = 0;
 
     function docHeight() {
         var b = document.body, e = document.documentElement;
@@ -226,6 +232,41 @@
     }
 
     function markInput() { lastInput = Date.now(); }
+
+    function reach() {
+        var b = (window.pageYOffset || 0) + (window.innerHeight || 0);
+        if (b > maxBottom) maxBottom = b;
+    }
+    reach();
+
+    /**
+     * ── Khối = phần tử mang `data-portlet` (site-go gắn cho MỌI portlet, không phải sửa gì) ──
+     * Khoá = mã portlet, thêm `#n` khi mã lặp lại lần thứ n — đánh số theo thứ tự tài liệu, ĐẾM
+     * CẢ khối ẩn, giống hệt script vẽ khối ở trang mẫu của admin (api `BLOCK_REPORTER`); lệch
+     * cách đánh số là tô màu nhầm khối. Neo theo khối thì bài dài hay ngắn vẫn cùng một khối,
+     * khác lưới ô cũ chia theo % chiều cao từng trang.
+     * Trình duyệt không có IntersectionObserver thì bỏ hẳn trường `blocks` (không gửi `{}`), để
+     * lượt đó không vào mẫu số của các tỷ lệ khối.
+     */
+    var IO = window.IntersectionObserver;
+    var bEls = IO && document.querySelectorAll ? document.querySelectorAll('[data-portlet]') : [];
+    var bKey = [], bOn = [], bStat = {}, nth = {};
+    for (var k = 0; k < bEls.length; k++) {
+        var code = bEls[k].getAttribute('data-portlet') || '';
+        nth[code] = (nth[code] || 0) + 1;
+        bKey.push(nth[code] > 1 ? code + '#' + nth[code] : code);
+    }
+    if (bEls.length) {
+        var io = new IO(function (list) {
+            for (var j = 0; j < list.length; j++) bOn[[].indexOf.call(bEls, list[j].target)] = list[j].isIntersecting;
+        });
+        for (k = 0; k < bEls.length; k++) io.observe(bEls[k]);
+    }
+    // bStat[khoá] = [giây khối nằm trong màn hình, số cú nhấp vào khối]; i = -1 (không phải khối) thì bỏ.
+    function bump(i, f) {
+        var key = bKey[i];
+        if (key) (bStat[key] || (bStat[key] = [0, 0]))[f]++;
+    }
 
     // ── Chú ý: 1 Hz, KHÔNG rAF, KHÔNG mousemove ────────────────────────────────────────
     // Một `setInterval` mỗi giây là thứ rẻ nhất trả lời được "người đọc đang nhìn đoạn nào".
@@ -235,57 +276,63 @@
         if (document.visibilityState !== 'visible') return;
         if (Date.now() - lastInput > 30000) return;   // tab mở nhưng người đã bỏ đi
         engaged++;
-        var h = docHeight();
-        var centre = (window.pageYOffset || 0) + (window.innerHeight || 0) / 2;
-        var i = Math.floor((centre / h) * DECILES);
+        var vh = window.innerHeight || 0;
+        var i = Math.floor((((window.pageYOffset || 0) + vh / 2) / docHeight()) * DECILES);
         if (i < 0) i = 0; if (i >= DECILES) i = DECILES - 1;
         if (attention[i] < 255) attention[i]++;
+        // Khối "được thấy" giây này khi lộ ra từ một nửa trở lên, hoặc phủ nửa màn hình (khối
+        // cao hơn hai màn hình không bao giờ lộ được một nửa). Chỉ đo khối IO báo đang giao màn
+        // hình, nên mỗi giây chỉ vài lần getBoundingClientRect.
+        for (i = 0; i < bEls.length; i++) {
+            if (!bOn[i]) continue;
+            var r = bEls[i].getBoundingClientRect();
+            var shown = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+            if (shown > 0 && shown * 2 >= Math.min(r.height, vh)) bump(i, 0);
+        }
     }
     var timer = setInterval(tick, 1000);
 
-    // ── Độ sâu cuộn: passive + tiết lưu 200 ms ─────────────────────────────────────────
-    var scrollAt = 0;
-    function onScroll() {
-        markInput();
-        var now = Date.now();
-        if (now - scrollAt < 200) return;
-        scrollAt = now;
-        var h = docHeight();
-        var d = Math.round((((window.pageYOffset || 0) + (window.innerHeight || 0)) / h) * 100);
-        if (d > maxDepth) maxDepth = d > 100 ? 100 : d;
-    }
+    // ── Độ sâu cuộn: passive; chỉ đọc pageYOffset/innerHeight nên không cần tiết lưu ──────
+    function onScroll() { markInput(); reach(); }
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('keydown', markInput, { passive: true });
     addEventListener('touchstart', markInput, { passive: true });
 
+    /**
+     * Nhấp KHÔNG PHẢN HỒI = trúng chỗ không phải link/nút/ô nhập VÀ trong 1 giây sau đó trang
+     * không đổi gì: không đổi DOM, không cuộn, không bôi chọn chữ, không rời trang. Bản cũ đếm
+     * mọi cú nhấp không trúng link (chạm vào chữ, ảnh mở bằng JS…) nên ~13–15% lượt bài có
+     * "nhấp chết". MutationObserver chỉ bật trong 1 giây sau cú nhấp đó. Thiếu nó thì đếm như cũ.
+     */
+    function watchDead() {
+        var MO = window.MutationObserver;
+        if (!MO) { dead++; return; }
+        var y0 = window.pageYOffset || 0, changed = false;
+        var mo = new MO(function () { changed = true; });
+        mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+        setTimeout(function () {
+            mo.disconnect();
+            if (!changed && !sent && (window.pageYOffset || 0) === y0 && !('' + window.getSelection())) dead++;
+        }, 1000);
+    }
+
     // ── Nhấp/chạm: MỘT listener uỷ quyền ở pha capture ─────────────────────────────────
-    // Pha capture để không bị một handler nào đó gọi stopPropagation làm mất. Chạm phát ra
-    // `click`, nên "touch heatmap" chính là cột `device` — 0 byte phát sinh.
+    // Pha capture để không bị một handler nào đó gọi stopPropagation làm mất.
     addEventListener('click', function (ev) {
         markInput();
-        var h = docHeight();
-        var x = ev.pageX, y = ev.pageY;
-        if (typeof x !== 'number' || typeof y !== 'number') return;
-        var w = document.documentElement.clientWidth || 1;
-        var col = Math.floor((x / w) * COLS);
-        var row = Math.floor((y / h) * ROWS);
-        if (col < 0) col = 0; if (col >= COLS) col = COLS - 1;
-        if (row < 0) row = 0; if (row >= ROWS) row = ROWS - 1;
-        var cell = row * COLS + col;
-
-        clicks[cell] = (clicks[cell] || 0) + 1;
-
-        var now = Date.now();
-        if (cell === lastCell && now - lastCellAt < 1000) {
-            sameCell++;
-            if (sameCell === 3) rage++;   // đúng MỘT lần cho mỗi cụm, không cộng dồn mãi
-        } else {
-            sameCell = 1;
-        }
-        lastCell = cell; lastCellAt = now;
-
         var t = ev.target;
-        if (t && t.closest && !t.closest('a,button,input,select,textarea,label,[role=button],[onclick]')) dead++;
+        if (t && t.closest) bump([].indexOf.call(bEls, t.closest('[data-portlet]')), 1);
+
+        // Nhấp liên tục: ≥3 cú trong 1 giây, cú sau cách cú trước dưới 30 px.
+        var x = ev.clientX || 0, y = ev.clientY || 0, now = Date.now();
+        if (now - lastAt < 1000 && Math.abs(x - lastX) < 30 && Math.abs(y - lastY) < 30) {
+            if (++burst === 3) rage++;   // đúng MỘT lần cho mỗi cụm, không cộng dồn mãi
+        } else {
+            burst = 1;
+        }
+        lastX = x; lastY = y; lastAt = now;
+
+        if (t && t.closest && !t.closest('a,button,input,select,textarea,label,[role=button],[onclick]')) watchDead();
     }, true);
 
     // ── Gửi ─────────────────────────────────────────────────────────────────────────────
@@ -311,20 +358,16 @@
         return 'o';
     }
 
-    /** Giữ 24 ô nặng nhất. Server cũng cắt lần nữa — đây chỉ để beacon khỏi phình. */
-    function topClicks() {
-        var keys = Object.keys(clicks);
-        if (keys.length <= 24) return clicks;
-        keys.sort(function (a, b) { return clicks[b] - clicks[a] || (a < b ? -1 : 1); });
-        var out = {};
-        for (var i = 0; i < 24; i++) out[keys[i]] = clicks[keys[i]];
-        return out;
-    }
-
     function send() {
         if (sent) return;
         sent = true;
         clearInterval(timer);
+        reach();
+        var depth = Math.round((maxBottom / docHeight()) * 100);
+        // Tối đa 60 khối — server cũng cắt lần nữa, đây chỉ để beacon khỏi phình. Không có IO
+        // thì `blocks` là undefined ⇒ JSON.stringify bỏ hẳn trường.
+        var blocks = IO && {}, n = 0;
+        for (var key in bStat) if (n++ < 60) blocks[key] = bStat[key];
 
         var payload = {
             target_type: targetType,
@@ -338,9 +381,9 @@
             vh: Math.round((window.innerHeight || 0) / 10),
             page_h: docHeight(),
             engaged_sec: engaged > 1800 ? 1800 : engaged,
-            max_depth: maxDepth,
+            max_depth: depth > 100 ? 100 : depth,
             attention: attention,
-            clicks: topClicks(),
+            blocks: blocks || undefined,
             rage: rage,
             dead: dead,
             referrer_kind: referrerKind()
@@ -370,7 +413,7 @@
      * Vì sao không mở khoá như trường hợp bfcache: một lần khôi phục bfcache là một LƯỢT XEM MỚI
      * (bạn đọc bấm Back và trang hiện lại), còn quay lại tab thì vẫn là CÙNG một lượt xem. Mở
      * khoá ở đây sẽ sinh hàng thứ hai cho cùng một lượt xem, mà `event_engagement_daily.pageviews`
-     * lại ĐẾM SỐ HÀNG ⇒ số lượt xem phồng lên một cách thầm lặng.
+     * lại ĐẾM SỐ HÀNG ⇒ số lượt xem phồng lên một cách thầm lặng (nay là `event_engagement_layout_daily`).
      *
      * Sửa đúng chỗ là ở TẦNG DỮ LIỆU (cho phép nhiều đoạn cho một lượt xem, rồi cộng
      * `engaged_sec` và lấy `max()` của `max_depth` lúc gộp) — một quyết định về ý nghĩa của bảng,
@@ -403,10 +446,10 @@
     addEventListener('pageshow', function (ev) {
         if (!ev || !ev.persisted) return;
         sent = false;
-        engaged = 0; maxDepth = 0; rage = 0; dead = 0;
-        clicks = {};
+        engaged = 0; maxBottom = 0; rage = 0; dead = 0; burst = 0;
+        bStat = {};
         for (var i = 0; i < DECILES; i++) attention[i] = 0;
-        lastCell = -1; sameCell = 0;
+        reach();
         lastInput = Date.now();
         clearInterval(timer);
         timer = setInterval(tick, 1000);
