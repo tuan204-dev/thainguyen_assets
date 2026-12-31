@@ -54,8 +54,7 @@ const TCAVideoPlayer = (() => {
         startMuted: true,           // mặc định câm (trình duyệt thường chỉ cho autoplay khi muted)
         autoplayUnmutedIfAllowed: true, // ...nhưng nếu trình duyệt ĐÃ cho phép thì phát có tiếng luôn
         rememberSoundChoice: true,  // nhớ lựa chọn bật/tắt tiếng của user trong phiên
-        showUnmuteHint: true,       // hiện nút "Bật tiếng" khi đang autoplay câm
-        showMuteHint: true,         // ...và nút "Tắt tiếng" khi tiếng TỰ bật
+        showMuteHint: true,         // hiện nút "Tắt tiếng" ở góc khi tiếng TỰ bật
         resumeAfterUserPause: false,// user bấm dừng tay thì không tự phát lại nữa
         singlePlayback: true,       // chỉ 1 video phát tại một thời điểm
         respectReducedMotion: true, // tôn trọng prefers-reduced-motion
@@ -97,7 +96,7 @@ const TCAVideoPlayer = (() => {
         en: {
             player: "Video player", play: "Play", pause: "Pause", replay: "Replay",
             mute: "Mute", unmute: "Unmute", volume: "Volume", progress: "Seek",
-            speed: "Playback speed", pip: "Picture in picture",
+            settings: "Settings", speed: "Playback speed", pip: "Picture in picture",
             pipExit: "Exit picture in picture", pipActive: "Playing in picture in picture",
             restore: "Return video here", fullscreen: "Full screen", fullscreenExit: "Exit full screen",
             error: "This video could not be played", retry: "Retry",
@@ -106,7 +105,7 @@ const TCAVideoPlayer = (() => {
         vi: {
             player: "Trình phát video", play: "Phát", pause: "Tạm dừng", replay: "Xem lại",
             mute: "Tắt tiếng", unmute: "Bật tiếng", volume: "Âm lượng", progress: "Tua",
-            speed: "Tốc độ phát", pip: "Thu nhỏ màn hình",
+            settings: "Cài đặt", speed: "Tốc độ phát", pip: "Thu nhỏ màn hình",
             pipExit: "Thoát thu nhỏ màn hình", pipActive: "Đang phát ở cửa sổ thu nhỏ",
             restore: "Đưa video về lại", fullscreen: "Toàn màn hình", fullscreenExit: "Thoát toàn màn hình",
             error: "Không phát được video này", retry: "Thử lại",
@@ -115,7 +114,7 @@ const TCAVideoPlayer = (() => {
         zh: {
             player: "视频播放器", play: "播放", pause: "暂停", replay: "重播",
             mute: "静音", unmute: "取消静音", volume: "音量", progress: "进度",
-            speed: "播放速度", pip: "画中画",
+            settings: "设置", speed: "播放速度", pip: "画中画",
             pipExit: "退出画中画", pipActive: "正在画中画播放",
             restore: "返回视频", fullscreen: "全屏", fullscreenExit: "退出全屏",
             error: "无法播放此视频", retry: "重试",
@@ -124,7 +123,7 @@ const TCAVideoPlayer = (() => {
         ko: {
             player: "동영상 플레이어", play: "재생", pause: "일시정지", replay: "다시 재생",
             mute: "음소거", unmute: "음소거 해제", volume: "볼륨", progress: "탐색",
-            speed: "재생 속도", pip: "화면 속 화면",
+            settings: "설정", speed: "재생 속도", pip: "화면 속 화면",
             pipExit: "화면 속 화면 종료", pipActive: "화면 속 화면으로 재생 중",
             restore: "동영상 되돌리기", fullscreen: "전체 화면", fullscreenExit: "전체 화면 종료",
             error: "이 동영상을 재생할 수 없습니다", retry: "다시 시도",
@@ -177,6 +176,7 @@ const TCAVideoPlayer = (() => {
         enterFull: svg(`<path d="M4.5 9V6A1.5 1.5 0 0 1 6 4.5h3M15 4.5h3A1.5 1.5 0 0 1 19.5 6v3M19.5 15v3a1.5 1.5 0 0 1-1.5 1.5h-3M9 19.5H6A1.5 1.5 0 0 1 4.5 18v-3"/>`),
         exitFull: svg(`<path d="M9 4.5v3A1.5 1.5 0 0 1 7.5 9h-3M19.5 9h-3A1.5 1.5 0 0 1 15 7.5v-3M15 19.5v-3a1.5 1.5 0 0 1 1.5-1.5h3M4.5 15h3A1.5 1.5 0 0 1 9 16.5v3"/>`),
         pip: svg(`<rect x="3.5" y="5" width="17" height="14" rx="2"/><path fill="currentColor" d="M12.5 12.5h4.5v3h-4.5z"/>`),
+        more: svg(`<path stroke-width="3" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/>`),
         warning: svg(`<path d="M12 4.5 3.5 19h17L12 4.5ZM12 10v4M12 16.5v.01"/>`),
         restore: svg(`<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m14.5 14.5-5-5M9.5 13V9.5H13"/>`),
     };
@@ -194,82 +194,81 @@ const TCAVideoPlayer = (() => {
 .${NS}__ui{position:absolute;inset:0;pointer-events:none}
 /* Ẩn từng phần, KHÔNG ẩn cả __ui: __surface phải còn đó để nhận cú chạm gọi thanh
    điều khiển dậy, và nút tắt tiếng phải còn thấy khi tiếng tự bật. */
-.${NS}__bar,.${NS}__unmute{transition:opacity .2s ease,visibility .2s ease,transform .2s ease}
-.${NS}.is-idle .${NS}__bar,.${NS}.is-idle .${NS}__unmute{opacity:0;visibility:hidden}
-.${NS}.is-idle .${NS}__bar{transform:translateY(8px)}
+.${NS}__bar{transition:opacity .2s ease,visibility .2s ease}
+.${NS}.is-idle .${NS}__bar{opacity:0;visibility:hidden}
 /* Đang đi bằng bàn phím thì thanh luôn hiện. Dùng focus-visible, không dùng focus-within:
    focus-within khớp cả khi vừa bấm chuột vào nút, làm thanh không bao giờ tự ẩn nữa.
    Hai luật tách rời vì trình duyệt không biết :has() sẽ bỏ nguyên cả luật. */
-.${NS}:focus-visible .${NS}__bar,.${NS}:focus-visible .${NS}__unmute{opacity:1;visibility:visible;transform:none}
-.${NS}:has(:focus-visible) .${NS}__bar,.${NS}:has(:focus-visible) .${NS}__unmute{opacity:1;visibility:visible;transform:none}
+.${NS}:focus-visible .${NS}__bar{opacity:1;visibility:visible}
+.${NS}:has(:focus-visible) .${NS}__bar{opacity:1;visibility:visible}
 .${NS}.is-idle,.${NS}.is-idle .${NS}__surface{cursor:none}
 .${NS}__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .${NS}__surface{position:absolute;inset:0;pointer-events:auto;border:0;padding:0;margin:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
 
-/* Nút play lớn ở giữa */
-.${NS}__big{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px;padding:0;border:0;border-radius:50%;background:var(--${NS}-accent);color:#fff;cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 14px rgba(0,0,0,.28);transition:transform .18s ease,filter .18s ease}
-.${NS}__big svg{width:50%;height:50%}
+/* Nút play ở giữa */
+.${NS}__big{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:center;transition:background .15s ease}
+.${NS}__big svg{width:30px;height:30px}
 .${NS}.is-playing .${NS}__big,.${NS}.is-loading .${NS}__big{display:none}
 
 /* Spinner */
-.${NS}__spinner{position:absolute;top:50%;left:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:${NS}-spin .8s linear infinite;display:none}
+.${NS}__spinner{position:absolute;top:50%;left:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:${NS}-spin .8s linear infinite;display:none}
 .${NS}.is-loading .${NS}__spinner{display:block}
 @keyframes ${NS}-spin{to{transform:rotate(360deg)}}
 
-/* Nút bật/tắt tiếng nhanh. Đặt góc TRÁI: logo đài nằm ở góc phải trên của hình. */
-.${NS}__unmute,.${NS}__mute{position:absolute;top:12px;left:12px;display:none;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--${NS}-panel);color:#fff;cursor:pointer;pointer-events:auto}
-.${NS}__unmute svg,.${NS}__mute svg{width:22px;height:22px}
 /* Tiếng tự bật thì PHẢI có cách tắt ngay và luôn thấy được — không ẩn theo idle,
-   vì sau 2.6s thanh điều khiển biến mất mà tiếng thì vẫn phát. */
-.${NS}.is-mutedhint .${NS}__unmute,.${NS}.is-soundhint .${NS}__mute{display:flex}
+   vì sau 2.6s thanh điều khiển biến mất mà tiếng thì vẫn phát.
+   Đặt góc TRÁI: logo đài nằm ở góc phải trên của hình. */
+.${NS}__mute{position:absolute;top:10px;left:10px;display:none;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;cursor:pointer;pointer-events:auto}
+.${NS}__mute svg{width:20px;height:20px}
+.${NS}.is-soundhint .${NS}__mute{display:flex}
 
-/* Thanh điều khiển. Bố cục GỐC là bản hẹp: hàng nút, dưới là vạch tua chạy hết bề ngang.
-   Khung rộng mới đổi sang thanh nổi một hàng (@container bên dưới). Trình duyệt chưa có
-   container query (iOS 15) sẽ dừng ở bản hẹp, vẫn dùng được. */
-.${NS}__bar{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;padding:28px 6px 2px;background:linear-gradient(to top,rgba(0,0,0,.72),rgba(0,0,0,.44) 55%,rgba(0,0,0,0));pointer-events:auto}
-.${NS}__btn{flex:none;display:flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0;border:0;border-radius:6px;background:transparent;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;cursor:pointer;transition:background .15s ease;-webkit-tap-highlight-color:transparent}
-.${NS}__btn:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+/* Thanh điều khiển: không khung, không nền riêng, chỉ một lớp tối dần rất nhẹ dưới đáy.
+   Bố cục GỐC là bản hẹp: hàng nút, dưới là vạch tua. Khung rộng dồn về một hàng
+   (@container bên dưới); trình duyệt chưa có container query (iOS 15) dừng ở bản hẹp. */
+.${NS}__bar{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;padding:24px 6px 0;background:linear-gradient(to top,rgba(0,0,0,.66),rgba(0,0,0,.46) 50%,rgba(0,0,0,0));pointer-events:auto}
+.${NS}__btn{flex:none;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:6px;background:transparent;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.${NS}__btn:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 .${NS}__btn svg{width:22px;height:22px;display:block}
-.${NS}__btn[data-act=speed]{min-width:44px}
-.${NS}__time{flex:none;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
-.${NS}__time[data-dur]{color:rgba(255,255,255,.72)}
-.${NS}__time[data-dur]::before{content:"/";padding:0 4px}
+.${NS}__time{flex:none;margin-right:auto;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* Progress: vạch mảnh, vùng bấm cao hơn vạch nhiều */
 .${NS}__progress{position:relative;order:1;flex:1 0 calc(100% - 12px);min-width:0;height:22px;margin:0 6px;display:flex;align-items:center;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
 .${NS}__progress:focus{outline:none}
 .${NS}__progress:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
-.${NS}__track{position:relative;width:100%;height:4px;border-radius:3px;background:rgba(255,255,255,.22);transition:height .12s ease}
-.${NS}__progress.is-scrubbing .${NS}__track,.${NS}__progress:focus-visible .${NS}__track{height:6px}
-.${NS}__buffer,.${NS}__played{position:absolute;left:0;top:0;height:100%;width:0;border-radius:3px}
-.${NS}__buffer{background:rgba(255,255,255,.26)}
+.${NS}__track{position:relative;width:100%;height:3px;border-radius:2px;background:rgba(255,255,255,.3)}
+.${NS}__buffer,.${NS}__played{position:absolute;left:0;top:0;height:100%;width:0;border-radius:2px}
+.${NS}__buffer{background:rgba(255,255,255,.3)}
 .${NS}__played{background:var(--${NS}-accent)}
-.${NS}__handle{position:absolute;top:50%;left:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);transform:scale(0);transition:transform .12s ease}
+.${NS}__handle{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;transform:scale(0);transition:transform .12s ease}
 .${NS}__progress.is-scrubbing .${NS}__handle,.${NS}__progress:focus-visible .${NS}__handle{transform:scale(1)}
-.${NS}__tip{position:absolute;bottom:calc(100% + 42px);transform:translateX(-50%);padding:5px 8px;border-radius:6px;background:var(--${NS}-panel);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap;opacity:0;transition:opacity .12s ease;pointer-events:none}
+.${NS}__tip{position:absolute;bottom:calc(100% + 40px);transform:translateX(-50%);padding:4px 7px;border-radius:4px;background:var(--${NS}-panel);font-size:12px;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap;opacity:0;transition:opacity .12s ease;pointer-events:none}
 .${NS}__progress.is-scrubbing .${NS}__tip{opacity:1}
 
-/* Âm lượng */
-.${NS}__vol{display:flex;align-items:center;flex:none;margin-left:auto}
-.${NS}__volslider{display:none;align-items:center;margin:0 8px 0 2px}
-.${NS}__volslider input{--v:100%;width:60px;height:20px;margin:0;padding:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:transparent}
-.${NS}__volslider input::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:linear-gradient(to right,#fff var(--v),rgba(255,255,255,.22) var(--v))}
-.${NS}__volslider input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:#fff}
-.${NS}__volslider input::-moz-range-track{height:4px;border-radius:3px;background:linear-gradient(to right,#fff var(--v),rgba(255,255,255,.22) var(--v))}
+/* Âm lượng: thanh dọc nổi trên nút loa, chỉ hiện khi rê chuột hoặc đi bằng phím Tab.
+   Nổi ra ngoài hàng nút để vạch tua không bị co giãn theo. */
+.${NS}__vol{position:relative;flex:none}
+.${NS}__volslider{position:absolute;left:2px;bottom:100%;width:36px;height:96px;border-radius:6px;background:var(--${NS}-panel);opacity:0;visibility:hidden;transition:opacity .15s ease,visibility .15s ease}
+.${NS}__vol:has(:focus-visible) .${NS}__volslider{opacity:1;visibility:visible}
+.${NS}__volslider input{--v:100%;position:absolute;left:50%;top:50%;width:76px;height:20px;margin:0;padding:0;transform:translate(-50%,-50%) rotate(-90deg);cursor:pointer;-webkit-appearance:none;appearance:none;background:transparent}
+.${NS}__volslider input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,#fff var(--v),rgba(255,255,255,.3) var(--v))}
+.${NS}__volslider input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-4.5px;border-radius:50%;background:#fff}
+.${NS}__volslider input::-moz-range-track{height:3px;border-radius:2px;background:linear-gradient(to right,#fff var(--v),rgba(255,255,255,.3) var(--v))}
 .${NS}__volslider input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#fff}
 
-/* Tốc độ: dải ngang. Danh sách dọc 6 dòng cao hơn cả khung video trên điện thoại nên bị cắt đầu. */
-.${NS}__menu{position:absolute;right:8px;bottom:calc(100% - 20px);display:none;gap:2px;max-width:calc(100cqw - 16px);padding:4px;border-radius:8px;background:var(--${NS}-panel)}
+/* Nút ⋯ mở dải ngang: tốc độ + cửa sổ thu nhỏ. Danh sách dọc 6 dòng cao hơn cả khung
+   video trên điện thoại nên bị cắt đầu. */
+.${NS}__menu{position:absolute;right:8px;bottom:calc(100% - 20px);display:none;max-width:calc(100cqw - 16px);padding:2px;border-radius:6px;background:var(--${NS}-panel)}
 .${NS}__menu.is-open{display:flex}
-.${NS}__menu button{flex:0 1 44px;width:44px;min-width:0;height:36px;padding:0;border:0;border-radius:6px;background:transparent;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;text-align:center;white-space:nowrap;cursor:pointer}
+.${NS}__menu button{flex:0 1 42px;display:flex;align-items:center;justify-content:center;width:42px;min-width:0;height:36px;padding:0;border:0;border-radius:4px;background:transparent;color:rgba(255,255,255,.72);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap;cursor:pointer}
+.${NS}__menu button svg{width:20px;height:20px}
 .${NS}__menu button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.${NS}__menu button[aria-checked=true]{background:#fff;color:#111}
+.${NS}__menu button[aria-checked=true]{color:#fff;font-weight:700}
 
 /* Lỗi — nằm trên cùng và CÓ nút thử lại (nếu không sẽ nuốt click mà không cứu được) */
 .${NS}__error{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;background:rgba(0,0,0,.82);font-size:14px;pointer-events:auto}
 .${NS}.is-error .${NS}__error{display:flex}
 .${NS}.is-error .${NS}__big,.${NS}.is-error .${NS}__spinner{display:none}
-.${NS}__retry,.${NS}__pipback{display:flex;align-items:center;justify-content:center;width:52px;height:52px;padding:13px;border:0;border-radius:50%;background:var(--${NS}-accent);color:#fff;cursor:pointer}
+.${NS}__retry,.${NS}__pipback{display:flex;align-items:center;justify-content:center;width:48px;height:48px;padding:12px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;cursor:pointer}
 .${NS}__retry svg,.${NS}__pipback svg{width:100%;height:100%}
 .${NS}__erricon,.${NS}__pipicon{display:block;width:30px;height:30px;opacity:.75}
 .${NS}__erricon svg,.${NS}__pipicon svg{width:100%;height:100%}
@@ -277,7 +276,7 @@ const TCAVideoPlayer = (() => {
 /* Đang phát ở cửa sổ PiP: chỗ video trong bài chỉ còn ô đen nên phải nói rõ */
 .${NS}__pipnote{position:absolute;inset:0;z-index:1;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;background:#000;font-size:13.5px;color:rgba(255,255,255,.8);pointer-events:auto}
 .${NS}.is-pip .${NS}__pipnote{display:flex}
-.${NS}.is-pip .${NS}__bar,.${NS}.is-pip .${NS}__big,.${NS}.is-pip .${NS}__spinner,.${NS}.is-pip .${NS}__unmute,.${NS}.is-pip .${NS}__mute{display:none}
+.${NS}.is-pip .${NS}__bar,.${NS}.is-pip .${NS}__big,.${NS}.is-pip .${NS}__spinner,.${NS}.is-pip .${NS}__mute{display:none}
 
 /* Fullscreen */
 .${NS}:fullscreen{aspect-ratio:auto!important;max-width:none!important;max-height:none!important;width:100%;height:100%;border-radius:0}
@@ -286,14 +285,12 @@ const TCAVideoPlayer = (() => {
 /* Hiệu ứng hover CHỈ cho thiết bị có con trỏ thật. Trên iOS, :hover dính lại
    sau khi chạm nên nút vừa bấm bị kẹt trạng thái sáng, thanh progress kẹt dày. */
 @media (hover:hover) and (pointer:fine){
-.${NS}__big:hover{transform:translate(-50%,-50%) scale(1.06);filter:brightness(1.08)}
-.${NS}__unmute:hover,.${NS}__mute:hover{background:#0f1210}
-.${NS}__btn:hover{background:rgba(255,255,255,.14)}
-.${NS}__menu button:not([aria-checked=true]):hover{background:rgba(255,255,255,.14)}
-.${NS}__retry:hover,.${NS}__pipback:hover{filter:brightness(1.08)}
-.${NS}__progress:hover .${NS}__track{height:6px}
+.${NS}__big:hover,.${NS}__mute:hover{background:rgba(0,0,0,.72)}
+.${NS}__menu button:hover{color:#fff}
+.${NS}__retry:hover,.${NS}__pipback:hover{background:rgba(255,255,255,.28)}
 .${NS}__progress:hover .${NS}__handle{transform:scale(1)}
 .${NS}__progress:hover .${NS}__tip{opacity:1}
+.${NS}__vol:hover .${NS}__volslider{opacity:1;visibility:visible}
 }
 /* Không có hover thì núm phải hiện sẵn, nếu không chẳng ai biết là kéo được */
 @media (hover:none){
@@ -302,31 +299,16 @@ const TCAVideoPlayer = (() => {
 
 /* Co giãn theo bề rộng CỦA CHÍNH PLAYER (không theo viewport) — player dọc trong
    bài rộng vẫn phải thu nhỏ điều khiển, nên dùng container query thay vì media query. */
-/* Nền thanh nổi đặc mờ, không backdrop-filter: làm nhoè video đang chạy rất tốn GPU. */
 @container (min-width:600px){
-.${NS}__bar{left:12px;right:12px;bottom:12px;flex-wrap:nowrap;height:48px;padding:0 6px;border-radius:8px;background:var(--${NS}-panel)}
-.${NS}__btn{min-width:36px;height:36px}
-.${NS}__time{min-width:34px;padding:0 4px}
-.${NS}__time[data-dur]::before{content:none}
-.${NS}__progress{order:0;flex:1 1 0;height:36px;margin:0 8px}
-.${NS}__tip{bottom:calc(100% + 14px)}
-.${NS}__vol{margin-left:0}
-.${NS}__volslider{display:flex}
-.${NS}__menu{right:0;bottom:calc(100% + 8px)}
-.${NS}__big{width:72px;height:72px}
-}
-@container (min-width:1100px){
-.${NS}__bar{left:20px;right:20px;bottom:20px;height:56px;padding:0 8px}
-.${NS}__btn{min-width:42px;height:42px}
-.${NS}__btn svg{width:25px;height:25px}
-.${NS}__big{width:84px;height:84px}
+.${NS}__bar{flex-wrap:nowrap;padding:28px 10px 6px}
+.${NS}__progress{order:0;flex:1 1 0;height:36px;margin:0 14px 0 6px}
+.${NS}__time{margin-right:6px}
+.${NS}__tip{bottom:calc(100% - 4px)}
+.${NS}__menu{right:12px;bottom:calc(100% - 22px)}
 }
 @container (max-width:340px){
-.${NS}__btn{min-width:34px;height:34px}
-.${NS}__btn[data-act=speed]{min-width:38px}
-.${NS}__time{font-size:12px}
+.${NS}__btn{width:36px;height:36px}
 .${NS}__big{width:52px;height:52px}
-.${NS}__spinner{width:40px;height:40px;margin:-20px 0 0 -20px}
 }
 @media (prefers-reduced-motion:reduce){
 .${NS} *,.${NS}__ui{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
@@ -455,7 +437,6 @@ const TCAVideoPlayer = (() => {
         const v = state.video;
         v.muted = !on;
         state.userUnmuted = on;
-        state.mutedByUser = !on;
         state.engaged = true;
         if (on) {
             soundAllowed = true; // user tự bấm => chắc chắn phát có tiếng được
@@ -511,7 +492,7 @@ const TCAVideoPlayer = (() => {
 
     function closeMenu(state) {
         state.el.menu.classList.remove("is-open");
-        state.el.speedBtn.setAttribute("aria-expanded", "false");
+        state.el.moreBtn.setAttribute("aria-expanded", "false");
         openMenus.delete(state);
     }
 
@@ -917,11 +898,11 @@ const TCAVideoPlayer = (() => {
         el.progress.setAttribute("aria-label", L.progress);
         el.playBtn.setAttribute("aria-label", video.paused ? L.play : L.pause);
         el.muteBtn.setAttribute("aria-label", video.muted ? L.unmute : L.mute);
-        el.unmute.setAttribute("aria-label", L.unmute);
         el.mute.setAttribute("aria-label", L.mute);
         el.retry.setAttribute("aria-label", L.retry);
-        el.speedBtn.setAttribute("aria-label", `${L.speed}: ${el.speedBtn.textContent}`);
-        el.menu.setAttribute("aria-label", L.speed);
+        el.moreBtn.setAttribute("aria-label", L.settings);
+        el.menu.setAttribute("aria-label", L.settings);
+        el.menu.querySelectorAll("[data-rate]").forEach((b) => b.setAttribute("aria-label", `${L.speed} ${b.textContent}`));
         el.pipBack.setAttribute("aria-label", L.restore);
         el.fsBtn.setAttribute("aria-label", fsElement() === wrap ? L.fullscreenExit : L.fullscreen);
         if (el.pipBtn) el.pipBtn.setAttribute("aria-label", inPip(video) ? L.pipExit : L.pip);
@@ -965,7 +946,6 @@ const TCAVideoPlayer = (() => {
             autoPip: false,      // PiP do cuộn qua tự mở (khác với user tự bấm)
             pipPending: false,
             engaged: false,      // user đã chủ động tương tác với player này chưa
-            mutedByUser: false,  // user CHỦ ĐỘNG tắt tiếng (khác với mặc định câm)
             ended: false,
             errored: false,
             netRetried: false,
@@ -1007,14 +987,12 @@ const TCAVideoPlayer = (() => {
 <button type="button" class="${NS}__surface" tabindex="-1" aria-hidden="true"></button>
 <div class="${NS}__spinner" aria-hidden="true"></div>
 <button type="button" class="${NS}__big" tabindex="-1" aria-hidden="true" data-state="play">${ICON.play}</button>
-<button type="button" class="${NS}__unmute" aria-label="${L.unmute}">${ICON.muted}</button>
 <button type="button" class="${NS}__mute" aria-label="${L.mute}">${ICON.volume}</button>
 <span class="${NS}__sr" aria-live="polite"></span>
 <div class="${NS}__error" role="alert" aria-label="${L.error}"><span class="${NS}__erricon" aria-hidden="true">${ICON.warning}</span><button type="button" class="${NS}__retry" aria-label="${L.retry}">${ICON.replay}</button></div>
 <div class="${NS}__pipnote" role="status" aria-label="${L.pipActive}"><span class="${NS}__pipicon" aria-hidden="true">${ICON.pip}</span><button type="button" class="${NS}__pipback" aria-label="${L.restore}">${ICON.restore}</button></div>
 <div class="${NS}__bar">
   <button type="button" class="${NS}__btn" data-act="play" aria-label="${L.play}">${ICON.play}</button>
-  <span class="${NS}__time" data-cur>0:00</span>
   <div class="${NS}__progress" role="slider" tabindex="0" aria-label="${L.progress}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <div class="${NS}__track" aria-hidden="true">
       <div class="${NS}__buffer"></div>
@@ -1023,14 +1001,13 @@ const TCAVideoPlayer = (() => {
     </div>
     <div class="${NS}__tip" aria-hidden="true">0:00</div>
   </div>
-  <span class="${NS}__time" data-dur>0:00</span>
+  <div class="${NS}__time"><span data-cur>0:00</span> / <span data-dur>0:00</span></div>
   <div class="${NS}__vol">
     <button type="button" class="${NS}__btn" data-act="mute" aria-label="${L.mute}">${ICON.volume}</button>
     <div class="${NS}__volslider"><input type="range" min="0" max="1" step="0.05" value="1" aria-label="${L.volume}"></div>
   </div>
-  <button type="button" class="${NS}__btn" data-act="speed" aria-label="${L.speed}: 1x" aria-haspopup="true" aria-expanded="false">1x</button>
-  <div class="${NS}__menu" role="menu" aria-label="${L.speed}"></div>
-  <button type="button" class="${NS}__btn" data-act="pip" aria-label="${L.pip}">${ICON.pip}</button>
+  <button type="button" class="${NS}__btn" data-act="more" aria-label="${L.settings}" aria-haspopup="true" aria-expanded="false">${ICON.more}</button>
+  <div class="${NS}__menu" role="menu" aria-label="${L.settings}"><button type="button" role="menuitem" data-act="pip" aria-label="${L.pip}">${ICON.pip}</button></div>
   <button type="button" class="${NS}__btn" data-act="fs" aria-label="${L.fullscreen}">${ICON.enterFull}</button>
 </div>`;
         wrap.appendChild(ui);
@@ -1039,7 +1016,6 @@ const TCAVideoPlayer = (() => {
         const el = {
             surface: q(`.${NS}__surface`),
             big: q(`.${NS}__big`),
-            unmute: q(`.${NS}__unmute`),
             mute: q(`.${NS}__mute`),
             sr: q(`.${NS}__sr`),
             retry: q(`.${NS}__retry`),
@@ -1056,7 +1032,7 @@ const TCAVideoPlayer = (() => {
             volInput: q(`.${NS}__volslider input`),
             cur: q(`[data-cur]`),
             dur: q(`[data-dur]`),
-            speedBtn: q(`[data-act=speed]`),
+            moreBtn: q(`[data-act=more]`),
             menu: q(`.${NS}__menu`),
             pipBtn: q(`[data-act=pip]`),
             fsBtn: q(`[data-act=fs]`),
@@ -1077,7 +1053,8 @@ const TCAVideoPlayer = (() => {
             b.setAttribute("aria-checked", r === 1 ? "true" : "false");
             b.dataset.rate = String(r);
             b.textContent = `${r}x`;
-            el.menu.appendChild(b);
+            b.setAttribute("aria-label", `${L.speed} ${r}x`);
+            el.menu.insertBefore(b, el.pipBtn);
         });
 
         allStates.add(state);
@@ -1119,13 +1096,6 @@ const TCAVideoPlayer = (() => {
                 el.volInput.style.setProperty("--v", `${level * 100}%`);
             }
 
-            // Gợi ý "Bật tiếng": chỉ khi user CHƯA tự quyết định gì về âm thanh.
-            // Đã tự tắt rồi mà còn mời bật lại thì phản cảm.
-            wrap.classList.toggle(
-                "is-mutedhint",
-                CONFIG.showUnmuteHint && off && !video.paused &&
-                !state.userUnmuted && !state.mutedByUser && soundPref() !== false
-            );
             // Gợi ý "Tắt tiếng": khi tiếng TỰ bật mà user chưa hề đụng vào.
             wrap.classList.toggle(
                 "is-soundhint",
@@ -1304,11 +1274,6 @@ const TCAVideoPlayer = (() => {
             announce(video.muted ? L.soundOff : L.soundOn);
             setVolIcon();
         });
-        el.unmute.addEventListener("click", () => {
-            applySoundChoice(state, true);
-            announce(L.soundOn);
-            setVolIcon();
-        });
         el.mute.addEventListener("click", () => {
             applySoundChoice(state, false);
             announce(L.soundOff);
@@ -1321,7 +1286,6 @@ const TCAVideoPlayer = (() => {
                 video.muted = v === 0;
                 state.engaged = true;
                 state.userUnmuted = v > 0;
-                state.mutedByUser = v === 0;
                 if (v > 0) soundAllowed = true;
                 setSoundPref(v > 0, v);
                 setVolIcon();
@@ -1385,11 +1349,11 @@ const TCAVideoPlayer = (() => {
         });
 
         // --- Menu tốc độ ---
-        el.speedBtn.addEventListener("click", (e) => {
+        el.moreBtn.addEventListener("click", (e) => {
             e.stopPropagation();
             const open = !el.menu.classList.contains("is-open");
             el.menu.classList.toggle("is-open", open);
-            el.speedBtn.setAttribute("aria-expanded", String(open));
+            el.moreBtn.setAttribute("aria-expanded", String(open));
             if (open) openMenus.add(state);
             else openMenus.delete(state);
         });
@@ -1397,8 +1361,6 @@ const TCAVideoPlayer = (() => {
             const b = e.target.closest("button[data-rate]");
             if (!b) return;
             video.playbackRate = Number(b.dataset.rate);
-            el.speedBtn.textContent = b.textContent;
-            el.speedBtn.setAttribute("aria-label", `${L.speed}: ${b.textContent}`);
             el.menu.querySelectorAll("button[data-rate]").forEach((x) => {
                 x.setAttribute("aria-checked", x === b ? "true" : "false");
             });
@@ -1408,6 +1370,7 @@ const TCAVideoPlayer = (() => {
         // --- PiP ---
         if (el.pipBtn) {
             el.pipBtn.addEventListener("click", () => {
+                closeMenu(state);
                 state.engaged = true;
                 if (inPip(video)) {
                     state.autoPip = false;
