@@ -4,8 +4,6 @@
  * BẢN DÙNG CHUNG với repo tcanm-assets (common/video-player.js). Khác nhau đúng
  * 3 chỗ: ACCENT, CONFIG.scope và URL nhúng ở cuối comment này. Sửa logic thì
  * nhớ đồng bộ cả hai repo.
- * Từ 31/12/2026 phần GIAO DIỆN (ICON, CSS, markup thanh điều khiển) của bản này
- * đã làm lại, tcanm-assets và assets_dev vẫn giữ giao diện cũ.
  *
  * - Thuần JS, KHÔNG phụ thuộc thư viện (không video.js / hls.js / npm package).
  * - Tự quét toàn bộ <video> trong thân bài và thay bằng UI custom.
