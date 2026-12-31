@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<% var SYS_CONFIG; var _a = (Array.isArray(SYS_CONFIG) ? SYS_CONFIG : []).find(function(c){ return c.code === 'asset_base_url'; }); var ASSET = (_a && _a.content) || 'https://cdn.baothainguyen.vn/static-assets'; %>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <portlet name="cate_seo"></portlet>
+    <link rel="preconnect" href="<%= ASSET %>" crossorigin>
+    <portlet name="common_css_base"></portlet>
+    <link rel="stylesheet" href="<%= ASSET %>/encode/common/style/fonts-roboto-vn.css?v=20260719">
+    <link rel="stylesheet" href="<%= ASSET %>/encode/common/style/fonts-merriweather-vn.css?v=20260719">
+    <link rel="stylesheet" href="<%= ASSET %>/encode/common/style/fonts-inter-vn.css?v=20260719">
+    <!-- CSS cho portlet footer -->
+    <link rel="stylesheet" href="<%= ASSET %>/encode/home/desktop/output.css?v=20260723">
+    <script defer src="<%= ASSET %>/encode/common/engage.js?v=20260909d" data-api="https://api-public.baothainguyen.vn" data-sample="1" data-cat-view="1" data-nosnippet></script>
+</head>
+<body>
+    <portlet name="cate_page_info"></portlet>
+    <portlet name="vr360_dia_diem"></portlet>
+    <portlet name="footer"></portlet>
+</body>
+</html>

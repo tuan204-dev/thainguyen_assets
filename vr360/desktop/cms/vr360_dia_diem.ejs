@@ -1,0 +1,67 @@
+<%
+/* vr360_dia_diem: trang "Khám phá Thái Nguyên 360°".
+   Thêm địa điểm = thêm 1 dòng vào VR_DIEM. Bắt buộc: ten, url, anh. Tùy chọn: ngan (tên ngắn trên banner), xa, canh (số cảnh trong tour),
+   pano (tên ảnh toàn cảnh trong images/pano, không có thì dùng ảnh thường), huong / nghieng (góc nhìn mở đầu theo ngang / dọc, độ). */
+var VR = (typeof VR_ASSET !== 'undefined') ? VR_ASSET : 'https://cdn.baothainguyen.vn/static-assets/vr360/desktop';
+function vrAnh(d) { return VR + '/images/anh/' + d.anh + '.webp'; }
+var VR_LOGO = VR + '/images/logo-thai-nguyen.webp';
+var VR_DIEM = [
+  { ten: 'Thác Tát Mạ', url: 'https://vr.vtcnetviet.com/Thac_Tat_Ma/', xa: 'Xã Đồng Phúc', canh: 41, anh: '01', pano: '01', huong: -3, nghieng: -17 },
+  { ten: 'Bản làng Thái Hải', url: 'https://vr.vtcnetviet.com/Lang_du_lich_Thai_Hai/', xa: 'Xã Thịnh Đức', canh: 35, anh: '02', pano: '02', huong: -35, nghieng: -7 },
+  { ten: 'Hồ Núi Cốc', url: 'https://vr.vtcnetviet.com/Ho_Nui_Coc/', xa: 'Xã Đại Phúc', canh: 45, anh: '03', pano: '03', huong: -55, nghieng: -6 },
+  { ten: 'HTX Chè Tân Cương', url: 'https://vr.vtcnetviet.com/HTX_Che_tan_cuong/', xa: 'Xã Tân Cương', canh: 33, anh: '04', pano: '04', huong: 8, nghieng: -9 },
+  { ten: 'Chùa Thạch Long', url: 'https://vr.vtcnetviet.com/Chua_Thach_Long/', xa: 'Xã Cao Kỳ', canh: 34, anh: '05', pano: '05', huong: 2, nghieng: -10 },
+  { ten: 'Địa điểm thành lập Đội Cứu quốc quân Phạm Hồng Thái, Chùa Thiên Tây Trúc', ngan: 'Chùa Thiên Tây Trúc', url: 'https://vr.vtcnetviet.com/Chua_Tay_Thien_Truc/', xa: 'Xã Quân Chu', canh: 32, anh: '06', pano: '06', huong: 13, nghieng: -9 },
+  { ten: 'Đình Cù Vân, Đền Bãi Chè', ngan: 'Đình Cù Vân', url: 'https://vr.vtcnetviet.com/Dinh_Cu_Van/', xa: 'Xã An Khánh', canh: 32, anh: '07', pano: '07', huong: 0, nghieng: -12 },
+  { ten: 'Làng nghề Hòa Mục', url: 'https://vr.vtcnetviet.com/Lang_nghe_Hoa_Muc/', xa: 'Xã Tân Kỳ', canh: 32, anh: '08', pano: '08', huong: 0, nghieng: -10 },
+  { ten: 'Làng nghề bánh chưng Bờ Đậu', ngan: 'Bánh chưng Bờ Đậu', url: 'https://vr.vtcnetviet.com/Lang_nghe_Banh_chung/', xa: 'Xã Vô Tranh', canh: 34, anh: '09', pano: '09', huong: 15, nghieng: -9 }
+];
+var vrDau = VR_DIEM[0];
+%>
+<div class="vr" data-portlet="vr360_dia_diem" data-vr data-asset="<%= VR %>">
+    <header class="vr-top">
+        <a class="vr-logo" href="/" aria-label="Về trang chủ">
+            <img src="<%= VR_LOGO %>" width="320" height="334" alt="Logo tỉnh Thái Nguyên" />
+        </a>
+        <span class="vr-brand">Thái Nguyên VR 360°</span>
+        <a class="vr-ve" href="/">Trang chủ</a>
+    </header>
+
+    <section class="vr-hero" data-vr-hero aria-label="Toàn cảnh 360 độ">
+        <div class="vr-hero-canh">
+            <img class="vr-hero-anh" data-vr-hero-anh src="<%= vrAnh(vrDau) %>" alt="" fetchpriority="high" />
+            <canvas class="vr-hero-canvas" data-vr-hero-canvas aria-hidden="true"></canvas>
+        </div>
+        <div class="vr-hero-chu">
+            <h2 class="vr-tit">Khám phá Thái Nguyên 360°</h2>
+            <div class="vr-dang-xem">
+                <a class="vr-vao" data-vr-vao href="<%= vrDau.url %>" target="_blank" rel="noopener noreferrer"><span>Tham quan</span> <strong class="vr-ten" data-vr-ten><%= vrDau.ngan || vrDau.ten %></strong></a>
+                <button type="button" data-vr-doi="-1" aria-label="Địa điểm trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg></button>
+                <button type="button" data-vr-doi="1" aria-label="Địa điểm tiếp theo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg></button>
+            </div>
+        </div>
+    </section>
+
+    <main class="vr-than" id="dia-diem">
+        <h2 class="vr-an">Các địa điểm tham quan</h2>
+        <ul class="vr-luoi" id="vr-luoi" data-vr-luoi>
+            <% VR_DIEM.forEach(function (d, i) { %>
+            <li>
+                <a class="vr-card" href="<%= d.url %>" target="_blank" rel="noopener noreferrer" data-vr-card="<%= i %>" data-ten="<%= d.ngan || d.ten %>" data-anh="<%= vrAnh(d) %>" data-pano="<%= d.pano || '' %>" data-huong="<%= d.huong || 0 %>" data-nghieng="<%= d.nghieng || -7 %>">
+                    <span class="vr-anh">
+                        <img src="<%= vrAnh(d) %>" width="1280" height="720" alt="" loading="lazy" decoding="async" />
+                    <% if (d.canh) { %><b class="vr-nhan"><%= d.canh %> cảnh</b><% } %></span>
+                    <span class="vr-noi">
+                        <strong class="vr-chu"><% if (d.ngan && d.ten.length > 40) { %><span class="vr-day-du"><%= d.ten %></span><span class="vr-gon"><%= d.ngan %></span><% } else { %><%= d.ten %><% } %></strong>
+                        <% if (d.xa) { %><span class="vr-xa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg><%= d.xa %></span><% } %>
+                        <span class="vr-chan">Vào tham quan 360°</span>
+                    </span>
+                </a>
+            </li>
+            <% }); %>
+        </ul>
+        <button type="button" class="vr-lat vr-lat-lui" data-vr-lat="-1" aria-label="Xem các địa điểm trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg></button>
+        <button type="button" class="vr-lat vr-lat-toi" data-vr-lat="1" aria-label="Xem các địa điểm tiếp theo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg></button>
+    </main>
+    <button type="button" class="vr-xem" data-vr-xem aria-expanded="false" aria-controls="vr-luoi"><span>Xem tất cả</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 9 6.5 6.5 6.5-6.5" /></svg></button>
+</div>
